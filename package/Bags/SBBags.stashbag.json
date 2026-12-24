@@ -1,0 +1,189 @@
+{
+  "Format": 1,
+  "Bags": [
+    {
+      "ItemID": "SB_SmallBag1",
+      "Name": "Small bag 1",
+      "Sections": [
+        { "X": 0, "Y": 0, "W": 3, "H": 2 },
+        { "X": 3.265, "Y": 0, "W": 1, "H": 2 }
+      ],
+      "PouchSlots": 2,
+      "PouchSlotAt": [
+        { "X": 2.699, "Y": -1.5 },
+        { "X": 0.566, "Y": -1.5 }
+      ],
+      "Handles": [ { "X": 0, "Y": 3.5 }, { "X": 4.265, "Y": 3.5 } ],
+      "Lock": { "X": 2.132, "Y": 3 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "All"
+    },
+    {
+      "ItemID": "SB_SmallBag2",
+      "Name": "Small bag 2",
+      "Sections": [
+        { "X": 0, "Y": 0, "W": 3, "H": 4 }
+      ],
+      "PouchSlots": 2,
+      "PouchSlotAt": [
+        { "X": 3.6, "Y": 3.5 },
+        { "X": -1.6, "Y": 3.5 }
+      ],
+      "Handles": [ { "X": -0.5, "Y": 5.5 }, { "X": 3.5, "Y": 5.5 } ],
+      "Lock": { "X": 1.5, "Y": 5 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "All"
+    },
+    {
+      "ItemID": "SB_MediumBag1",
+      "Name": "Medium bag 1",
+      "Sections": [
+        { "X": 0, "Y": 0, "W": 4, "H": 5 }
+      ],
+      "PouchSlots": 4,
+      "PouchSlotAt": [
+        { "X": 4.5, "Y": 3.367 },
+        { "X": -1.5, "Y": 3.367 },
+        { "X": 4.5, "Y": 4.633 },
+        { "X": -1.5, "Y": 4.633 }
+      ],
+      "Handles": [ { "X": -0.5, "Y": 6.5 }, { "X": 4.5, "Y": 6.5 } ],
+      "Lock": { "X": 2, "Y": 6 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "All"
+    },
+    {
+      "ItemID": "SB_MediumBag2",
+      "Name": "Medium bag 2",
+      "Sections": [
+        { "X": 0, "Y": 0, "W": 5, "H": 6 }
+      ],
+      "PouchSlots": 4,
+      "PouchSlotAt": [
+        { "X": 5.5, "Y": 4.367 },
+        { "X": -1.5, "Y": 4.367 },
+        { "X": 5.5, "Y": 5.633 },
+        { "X": -1.5, "Y": 5.633 }
+      ],
+      "Handles": [ { "X": -0.5, "Y": 7.5 }, { "X": 5.5, "Y": 7.5 } ],
+      "Lock": { "X": 2.5, "Y": 7 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "All"
+    },
+    {
+      "ItemID": "SB_MediumBag3",
+      "Name": "Medium bag 3",
+      "Sections": [
+        { "X": 1.265, "Y": 0, "W": 4, "H": 2 },
+        { "X": 1.265, "Y": 2.265, "W": 4, "H": 4 },
+        { "X": 0, "Y": 1, "W": 1, "H": 3 },
+        { "X": 5.53, "Y": 1, "W": 1, "H": 3 }
+      ],
+      "PouchSlots": 4,
+      "PouchSlotAt": [
+        { "X": 6.03, "Y": 4.61 },
+        { "X": -0.5, "Y": 4.61 },
+        { "X": 6.03, "Y": 5.875 },
+        { "X": -0.5, "Y": 5.875 }
+      ],
+      "Handles": [ { "X": 0.544, "Y": 7.765 }, { "X": 5.986, "Y": 7.765 } ],
+      "Lock": { "X": 3.265, "Y": 7.265 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "All"
+    },
+    {
+      "ItemID": "SB_LargeBag1",
+      "Name": "Large bag 1",
+      "Sections": [
+        { "X": 0, "Y": 0, "W": 5, "H": 7 }
+      ],
+      "PouchSlots": 6,
+      "PouchSlotAt": [
+        { "X": 5.5, "Y": 4.235 },
+        { "X": -1.5, "Y": 4.235 },
+        { "X": 5.5, "Y": 5.5 },
+        { "X": -1.5, "Y": 5.5 },
+        { "X": 5.5, "Y": 6.765 },
+        { "X": -1.5, "Y": 6.765 }
+      ],
+      "Handles": [ { "X": -0.5, "Y": 8.5 }, { "X": 5.5, "Y": 8.5 } ],
+      "Lock": { "X": 2.5, "Y": 8 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "All"
+    },
+    {
+      "ItemID": "SB_LargeBag2",
+      "Name": "Large bag 2",
+      "Sections": [
+        { "X": 2.265, "Y": 0, "W": 5, "H": 8 },
+        { "X": 0, "Y": 1.5, "W": 2, "H": 4 },
+        { "X": 7.53, "Y": 1.5, "W": 2, "H": 4 }
+      ],
+      "PouchSlots": 6,
+      "PouchSlotAt": [
+        { "X": 7.971, "Y": -0.5 },
+        { "X": 0.559, "Y": -0.5 },
+        { "X": 7.971, "Y": 6.367 },
+        { "X": 0.559, "Y": 6.367 },
+        { "X": 7.971, "Y": 7.633 },
+        { "X": 0.559, "Y": 7.633 }
+      ],
+      "Handles": [ { "X": 1.588, "Y": 9.5 }, { "X": 7.942, "Y": 9.5 } ],
+      "Lock": { "X": 4.765, "Y": 9 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "All"
+    },
+    {
+      "ItemID": "SB_Pouch",
+      "Name": "Pouch",
+      "Sections": [
+        { "X": 0, "Y": 0, "W": 3, "H": 3 }
+      ],
+      "Handles": [ { "X": -0.5, "Y": 4.5 }, { "X": 3.5, "Y": 4.5 } ],
+      "Lock": { "X": 1.5, "Y": 4 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "All",
+      "Pouch": true
+    },
+    {
+      "ItemID": "SB_AmmoPouch",
+      "Name": "Ammo pouch",
+      "Sections": [
+        { "X": 0, "Y": 0, "W": 2, "H": 3 }
+      ],
+      "Handles": [ { "X": -0.5, "Y": 4.5 }, { "X": 2.5, "Y": 4.5 } ],
+      "Lock": { "X": 1, "Y": 4 },
+      "Face": "-Z",
+      "Gap": 0.03,
+      "Offset": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "CellSize": 0.075,
+      "Accepts": "Rounds",
+      "Pouch": true,
+      "AmmoPanel": true
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+# Packages
+*.zip
+
+# Unity project (unity\, MeatKit 3.1.2): its own .gitignore keeps the game's DLLs (Assets/Managed) and Unity's caches out
+# Downloaded packages to import (OtherLoader's unitypackage)
+unity/Packages_import/
+
+# Claude Code: personal notes and settings (not shared)
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Editors / OS
+.vs/
+.vscode/
+*.user
+Thumbs.db
+desktop.ini
+
+# Made by StashBoard > Make and build bags (unity/Assets/StashBags/Editor/StashBagBuilder.cs); remade on every run
+unity/Assets/StashBags/Generated/
+unity/Assets/StashBags/Generated.meta
+unity/Assets/StashBags/GeneratedTest/
+unity/Assets/StashBags/GeneratedTest.meta
+build*.log

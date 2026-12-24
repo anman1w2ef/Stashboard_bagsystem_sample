@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StashBoard bag editor</title>
+<!--
+  StashBoard bag editor: makes and edits *.stashbag.json files (StashBoard 1.4.0) by drawing on a grid.
+  One file, no internet needed: open it in a web browser. What it checks follows StashBoard's own check (Bags.cs Check),
+  so a bag with no problems here is read by the game. Where the panel shows up (Face, Up, Rotation) is still best seen in
+  the game: the picture here shows the bag's own axes, not its model.
+-->
+<style>
+  :root {
+    --bg: #101317; --panel: #181c22; --panel2: #1f242c; --line: #2c333d; --text: #e4e8ee; --dim: #9aa3ae;
+    --accent: #5fb0ff; --frame: #c8ccd4; --slot: #4f8fb8; --grab: #ffd21a; --lock: #9fd0ff; --err: #ff6b6b; --warn: #ffb84d; --ok: #6fdc8c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif; }
+  button, select, input { font: inherit; color: var(--text); }
+  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: #24405e; border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; border-color: var(--line); }
+  input[type=text], input[type=number], select { background: #0d1014; border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  input[type=number] { width: 72px; }
+  .row.xyz input[type=number] { width: 54px; }
+  .row.xyz label { min-width: 70px; }
+  input:focus, select:focus { outline: 1px solid var(--accent); }
+  header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0 10px 0 0; font-weight: 600; }
+  header .sp { flex: 1; }
+  main { display: grid; grid-template-columns: 190px 1fr 330px; height: calc(100% - 46px); }
+  aside, section { overflow: auto; }
+  .col { border-right: 1px solid var(--line); background: var(--panel); padding: 10px; }
+  .col.right { border-right: 0; border-left: 1px solid var(--line); }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 14px 0 6px; font-weight: 600; }
+  h2:first-child { margin-top: 0; }
+  .bags { display: flex; flex-direction: column; gap: 3px; }
+  .bags button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
+  .row label { min-width: 92px; color: var(--dim); }
+  .row .unit { color: var(--dim); }
+  .tools { display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); align-items: center; }
+  .tools .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+  .tools .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  #center { display: flex; flex-direction: column; min-width: 0; }
+  #canvasWrap { flex: 1; position: relative; min-height: 0; }
+  #grid { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+  #hint { position: absolute; left: 10px; bottom: 8px; color: var(--dim); pointer-events: none; background: rgba(16,19,23,.8); padding: 2px 6px; border-radius: 4px; }
+  #size { position: absolute; right: 10px; top: 8px; color: var(--dim); background: rgba(16,19,23,.8); padding: 2px 6px; border-radius: 4px; }
+  .msgs div { padding: 3px 6px; border-radius: 4px; margin: 2px 0; }
+  .msgs .e { color: var(--err); background: rgba(255,107,107,.08); }
+  .msgs .w { color: var(--warn); background: rgba(255,184,77,.07); }
+  .msgs .o { color: var(--ok); }
+  #orient { width: 100%; height: 210px; background: #0d1014; border: 1px solid var(--line); border-radius: 6px; display: block; cursor: grab; touch-action: none; }
+  textarea { width: 100%; height: 220px; background: #0d1014; color: var(--text); border: 1px solid var(--line); border-radius: 6px; font: 12px/1.4 Consolas, monospace; padding: 6px; resize: vertical; }
+  .note { color: var(--dim); font-size: 12px; }
+  details { margin: 0 0 8px; }
+  details summary { cursor: pointer; color: var(--accent); }
+  .help { color: var(--dim); font-size: 12px; }
+  .help b { color: var(--text); font-weight: 600; }
+  #dialog { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #dialog .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; width: min(640px, 92vw); }
+  #toast { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); background: #24405e; border: 1px solid var(--accent); border-radius: 6px; padding: 6px 14px; display: none; z-index: 20; }
+</style>
+</head>
+<body>
+<header>
+  <h1>StashBoard bag editor</h1>
+  <button id="bNew" data-t="new"></button>
+  <button id="bOpen" data-t="open"></button>
+  <button id="bPaste" data-t="paste"></button>
+  <span class="sp"></span>
+  <input type="text" id="fileName" value="MyBags.stashbag.json" style="width:200px" title="">
+  <button id="bSave" data-t="save"></button>
+  <button id="bCopy" data-t="copy"></button>
+  <span class="sep"></span>
+  <select id="lang"><option value="en">English</option><option value="ja">日本語</option></select>
+  <input type="file" id="fileIn" accept=".json" style="display:none">
+</header>
+<main>
+  <aside class="col">
+    <h2 data-t="bags"></h2>
+    <div class="bags" id="bagList"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="bAddBag" data-t="addBag"></button>
+      <button id="bDupBag" data-t="dupBag"></button>
+    </div>
+    <div class="row"><button id="bDelBag" data-t="delBag"></button></div>
+    <h2 data-t="howTo"></h2>
+    <div class="help" id="help"></div>
+  </aside>
+  <section id="center">
+    <div class="tools">
+      <button data-tool="select"><span data-t="tSelect"></span></button>
+      <button data-tool="section"><span class="swatch" style="background:var(--frame)"></span><span data-t="tSection"></span></button>
+      <button data-tool="slot"><span class="swatch" style="background:var(--slot)"></span><span data-t="tSlot"></span></button>
+      <button data-tool="handle"><span class="swatch" style="background:var(--grab)"></span><span data-t="tHandle"></span></button>
+      <button data-tool="lock"><span class="swatch" style="background:var(--lock)"></span><span data-t="tLock"></span></button>
+      <button data-tool="erase"><span data-t="tErase"></span></button>
+      <span class="sep"></span>
+      <span class="note" data-t="snap"></span>
+      <select id="snap"><option>1</option><option>0.5</option><option selected>0.25</option><option>0.1</option></select>
+      <span class="sep"></span>
+      <button id="bUndo" data-t="undo"></button>
+      <button id="bRedo" data-t="redo"></button>
+    </div>
+    <div id="canvasWrap">
+      <svg id="grid" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="hint"></div>
+      <div id="size"></div>
+    </div>
+  </section>
+  <aside class="col right">
+    <h2 data-t="bag"></h2>
+    <div class="row"><label>ItemID</label><input type="text" id="fItemID" style="flex:1"></div>
+    <div class="row"><label>Name</label><input type="text" id="fName" style="flex:1"></div>
+    <div class="row"><label>Accepts</label><select id="fAccepts"><option>All</option><option>Rounds</option></select></div>
+    <div class="row xyz"><label>StashW, H</label><input type="number" id="fSW" min="0" max="20" step="1" placeholder="Auto" style="width:64px">x<input type="number" id="fSH" min="0" max="20" step="1" placeholder="Auto" style="width:64px"></div>
+    <div class="row"><span class="note" data-t="stashNote"></span></div>
+    <div class="row"><label>Pouch</label><input type="checkbox" id="fPouch"><span class="note" data-t="pouchNote"></span></div>
+    <div class="row"><label>AmmoPanel</label><input type="checkbox" id="fSpeed"><span class="note" data-t="speedNote"></span></div>
+    <div class="row"><label>KeepOwnSlots</label><input type="checkbox" id="fKeep"><span class="note" data-t="keepNote"></span></div>
+    <div class="row"><label data-t="autoSlots"></label><input type="number" id="fAuto" min="0" max="8" step="1"></div>
+
+    <h2 data-t="panel"></h2>
+    <div class="row"><label>Face</label><select id="fFace"></select><label style="min-width:auto">Up</label><select id="fUp"></select></div>
+    <div class="row xyz"><label>Rotation °</label>x<input type="number" id="fRx" step="15">y<input type="number" id="fRy" step="15">z<input type="number" id="fRz" step="15"></div>
+    <div class="row"><label>CellSize</label><input type="number" id="fCell" step="0.005" min="0.01" max="0.2"><span class="unit">m</span></div>
+    <div class="row"><label>Gap</label><input type="number" id="fGap" step="0.01" min="0" max="0.5"><span class="unit">m</span></div>
+    <div class="row xyz"><label>Offset m</label>x<input type="number" id="fOx" step="0.01">y<input type="number" id="fOy" step="0.01">z<input type="number" id="fOz" step="0.01"></div>
+    <svg id="orient" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="note" data-t="orientNote"></div>
+
+    <h2 data-t="selected"></h2>
+    <div id="selBox" class="note"></div>
+
+    <h2 data-t="problems"></h2>
+    <div class="msgs" id="msgs"></div>
+
+    <h2>JSON</h2>
+    <textarea id="out" readonly></textarea>
+  </aside>
+</main>
+<div id="dialog"><div class="box">
+  <div data-t="pasteTitle" style="margin-bottom:6px"></div>
+  <textarea id="pasteIn" style="height:280px"></textarea>
+  <div class="row" style="justify-content:flex-end"><button id="bPasteCancel" data-t="cancel"></button><button id="bPasteOk" data-t="load"></button></div>
+</div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ---------- words ----------
+const WORDS = {
+  en: {
+    new: "New", open: "Open…", paste: "Paste JSON…", save: "Save", copy: "Copy JSON", bags: "Bags in this file", addBag: "+ Bag", dupBag: "Duplicate", delBag: "Delete bag",
+    howTo: "How to", bag: "Bag", panel: "Panel position", selected: "Selected", problems: "Check", cancel: "Cancel", load: "Load",
+    tSelect: "Select / move", tSection: "Compartment", tSlot: "Pouch slot", tHandle: "Grab point", tLock: "Padlock", tErase: "Erase", snap: "Snap (cells)", undo: "Undo", redo: "Redo",
+    stashNote: "Forces the cells the bag itself takes on a StashBoard page. Empty = Auto: from its size (a pouch: 2 x 2)", pouchNote: "goes into pouch slots", speedNote: "ammo panel bars (no compartments: only the ammo panel)", keepNote: "the item's own slots keep working", autoSlots: "Auto pouch slots",
+    orientNote: "The bag's own axes (red X, green Y, blue Z) and where the panel goes. ▲ is the panel's top. Drag to turn the view. How the model sits in these axes shows only in the game.",
+    pasteTitle: "Paste the contents of a .stashbag.json file:",
+    help: "<b>1.</b> Set the <b>ItemID</b> of the item to make a bag.<br><b>2.</b> <b>Compartment</b>: drag on the grid. Items go into one compartment only.<br><b>3.</b> <b>Pouch slot</b>, <b>Grab point</b>, <b>Padlock</b>: click. Left out, they are placed for you (dashed).<br><b>4.</b> <b>Select</b>: drag to move, drag a compartment's corner to resize, Delete to remove.<br><b>5.</b> <b>Save</b>, put the file under <b>BepInEx\\plugins</b> and restart the game.<br><br>The numbers on compartments are their order. Items are saved by it: do not change it after release.",
+    hint: { select: "Drag to move. Drag the corner of a compartment to resize. Delete removes.", section: "Drag to draw a compartment (1 ~ 20 cells each way).", slot: "Click to put a pouch slot (1 × 1 cell).", handle: "Click to put a grab point (up to 4).", lock: "Click to put the padlock.", erase: "Click a part to remove it." },
+    panelSize: (w, h, m1, m2) => `Panel ${w} × ${h} cells  (${m1} × ${m2} m)`,
+    noId: "(no ItemID)", none: "Nothing selected. Pick the Select tool and click a part.",
+    kinds: { section: "Compartment", slot: "Pouch slot", handle: "Grab point", lock: "Padlock" },
+    earlier: "◀ Earlier", later: "Later ▶", remove: "Remove", order: "Order",
+    okMsg: "No problems: StashBoard will use this bag.", fileOk: "File: no problems.",
+    saved: "Saved", copied: "Copied", restored: "Your last work was restored.", newConfirm: "Start a new file? What is not saved is lost.", delConfirm: "Delete this bag?",
+    readErr: "Could not read the file: ", notBags: "This is not a .stashbag.json file (no \"Bags\").", loaded: n => `Loaded ${n} bag(s).`,
+    newerFormat: f => `This file is written for a newer StashBoard (Format ${f}); fields this editor does not know are kept as they are.`,
+    e: {
+      noId: "No ItemID: the game will not use this bag.",
+      noSec: "No compartment: draw at least one (or tick AmmoPanel: a bag with only an ammo panel).",
+      slotSl: "A bag with only an ammo panel (no compartments) has no pouch slots.",
+      manySec: "More than 16 compartments.",
+      secSize: i => `Compartment ${i}: W and H must be 1 ~ 20.`,
+      secPos: i => `Compartment ${i}: X and Y must be 0 ~ 100 (move it right / down).`,
+      secOver: (i, j) => `Compartment ${i} overlaps compartment ${j}.`,
+      manySlots: "More than 8 pouch slots.",
+      slotSec: (i, j) => `Pouch slot ${i} overlaps compartment ${j}.`,
+      slotSlot: (i, j) => `Pouch slot ${i} overlaps pouch slot ${j}.`,
+      manyHandles: "More than 4 grab points.",
+      upFace: (u, f) => `Up (${u}) must not be along Face (${f}).`,
+      dupId: id => `${id} is in this file more than once: the game uses the first.`,
+    },
+    w: {
+      cell: "CellSize is kept within 0.01 ~ 0.2 m.",
+      gap: "Gap is kept within 0 ~ 0.5 m.",
+      handleFar: i => `Grab point ${i} is more than 10 cells off the panel: it is moved in.`,
+      stashHalf: "StashW and StashH: give both, or leave both empty (Auto). With only one, both are left out.",
+      lockFar: "The padlock is more than 10 cells off the panel: it is moved in.",
+    },
+  },
+  ja: {
+    new: "新規", open: "開く…", paste: "JSON を貼り付け…", save: "保存", copy: "JSON をコピー", bags: "このファイルのバッグ", addBag: "＋ バッグ", dupBag: "複製", delBag: "バッグを削除",
+    howTo: "使い方", bag: "バッグ", panel: "パネルの位置", selected: "選んでいる物", problems: "チェック", cancel: "やめる", load: "読み込む",
+    tSelect: "選択・移動", tSection: "区画", tSlot: "ポーチのスロット", tHandle: "掴むポイント", tLock: "錠", tErase: "消す", snap: "スナップ（マス）", undo: "元に戻す", redo: "やり直す",
+    stashNote: "このバッグ自体が StashBoard のページで使うマス数を強制する。空欄 = Auto：大きさから決める（ポーチは 2 x 2）", pouchNote: "ポーチのスロットに入る", speedNote: "弾薬パネルのバー（区画なし：弾薬パネルだけ）", keepNote: "アイテム本来のスロットも使う", autoSlots: "自動のポーチのスロット",
+    orientNote: "バッグ自身の軸（赤 X・緑 Y・青 Z）と、パネルが出る所です。▲ がパネルの上。ドラッグで見る向きを変えられます。モデルがこの軸でどう置かれているかは、ゲームでしかわかりません。",
+    pasteTitle: ".stashbag.json ファイルの中身を貼り付けてください：",
+    help: "<b>1.</b> バッグにするアイテムの <b>ItemID</b> を書きます。<br><b>2.</b> <b>区画</b>：マス目の上でドラッグします。アイテムは 1 つの区画の中にだけ入ります。<br><b>3.</b> <b>ポーチのスロット</b>・<b>掴むポイント</b>・<b>錠</b>：クリックで置きます。置かなければ自動の位置になります（点線）。<br><b>4.</b> <b>選択</b>：ドラッグで移動、区画の角のドラッグで大きさ、Delete で削除。<br><b>5.</b> <b>保存</b>して、ファイルを <b>BepInEx\\plugins</b> の下に置き、ゲームを起動し直します。<br><br>区画の番号は順番です。中身はこの順で保存されるので、公開した後は変えないでください。",
+    hint: { select: "ドラッグで移動。区画の角をドラッグで大きさを変える。Delete で削除。", section: "ドラッグで区画を描きます（縦横 1 ～ 20 マス）。", slot: "クリックでポーチのスロット（1 × 1 マス）を置きます。", handle: "クリックで掴むポイントを置きます（4 個まで）。", lock: "クリックで錠を置きます。", erase: "クリックした物を消します。" },
+    panelSize: (w, h, m1, m2) => `パネル ${w} × ${h} マス（${m1} × ${m2} m）`,
+    noId: "（ItemID なし）", none: "選んでいません。「選択・移動」でクリックしてください。",
+    kinds: { section: "区画", slot: "ポーチのスロット", handle: "掴むポイント", lock: "錠" },
+    earlier: "◀ 前へ", later: "後ろへ ▶", remove: "削除", order: "順番",
+    okMsg: "問題なし：StashBoard はこのバッグを使います。", fileOk: "ファイル：問題なし。",
+    saved: "保存しました", copied: "コピーしました", restored: "前回の作業を戻しました。", newConfirm: "新しいファイルにしますか？ 保存していない分は消えます。", delConfirm: "このバッグを削除しますか？",
+    readErr: "ファイルを読めませんでした：", notBags: ".stashbag.json のファイルではありません（\"Bags\" がない）。", loaded: n => `${n} 個のバッグを読み込みました。`,
+    newerFormat: f => `新しい StashBoard 向けのファイルです（Format ${f}）。このエディタが知らない項目は、そのまま残します。`,
+    e: {
+      noId: "ItemID がありません。ゲームはこのバッグを使いません。",
+      noSec: "区画がありません。1 つ以上描いてください（弾薬パネルだけのバッグにするなら、AmmoPanel にチェック）。",
+      slotSl: "弾薬パネルだけのバッグ（区画なし）は、ポーチのスロットを持てません。",
+      manySec: "区画が 16 個より多いです。",
+      secSize: i => `区画 ${i}：W と H は 1 ～ 20 にします。`,
+      secPos: i => `区画 ${i}：X と Y は 0 ～ 100 にします（右・下へ動かしてください）。`,
+      secOver: (i, j) => `区画 ${i} が区画 ${j} に重なっています。`,
+      manySlots: "ポーチのスロットが 8 個より多いです。",
+      slotSec: (i, j) => `ポーチのスロット ${i} が区画 ${j} に重なっています。`,
+      slotSlot: (i, j) => `ポーチのスロット ${i} がポーチのスロット ${j} に重なっています。`,
+      manyHandles: "掴むポイントが 4 個より多いです。",
+      upFace: (u, f) => `Up（${u}）は Face（${f}）と同じ軸にできません。`,
+      dupId: id => `${id} がこのファイルに 2 回以上あります。ゲームは最初のものを使います。`,
+    },
+    w: {
+      cell: "CellSize は 0.01 ～ 0.2 m に収められます。",
+      gap: "Gap は 0 ～ 0.5 m に収められます。",
+      handleFar: i => `掴むポイント ${i} がパネルから 10 マスより離れています。内側に寄せられます。`,
+      stashHalf: "StashW と StashH は両方書くか、両方空欄（Auto）にしてください。片方だけだと、どちらも保存されません。",
+      lockFar: "錠がパネルから 10 マスより離れています。内側に寄せられます。",
+    },
+  },
+};
+let lang = (navigator.language || "").startsWith("ja") ? "ja" : "en";
+const W = () => WORDS[lang];
+
+// ---------- the game's rules (StashBoard Bags.cs) ----------
+const MAX_CELLS = 20, MAX_SECTIONS = 16, MAX_HANDLES = 4, MAX_SLOTS = 8, SLOT = 1;
+const SLOT_SIDE_GAP = 0.5, SLOT_ROW_GAP = 0.265, SLOT_TOP = 0.5, HANDLE_SPREAD = 3;
+const SL_W = 3.2, SL_H = 4; // a bag with only an ammo panel (no compartments): its panel
+const AXES = ["+X", "-X", "+Y", "-Y", "+Z", "-Z"];
+const KNOWN = ["ItemID", "Name", "Cols", "Rows", "Sections", "Face", "Gap", "Offset", "Up", "Rotation", "CellSize", "Accepts", "Handles", "Pouch", "PouchSlots", "PouchSlotAt", "Lock", "AmmoPanel", "KeepOwnSlots", "StashW", "StashH"];
+
+function newBag() {
+  return { ItemID: "", Name: "", sections: [{ X: 0, Y: 0, W: 5, H: 4 }], slots: [], autoSlots: 0, handles: [], lock: null,
+    Face: "-Z", Up: "", Rotation: { x: 0, y: 0, z: 0 }, Gap: 0.03, Offset: { x: 0, y: 0, z: 0 }, CellSize: 0.075, Accepts: "All", Pouch: false, AmmoPanel: false, KeepOwnSlots: false, StashW: 0, StashH: 0, extra: {} };
+}
+
+const overlap = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw - 0.01 && bx < ax + aw - 0.01 && ay < by + bh - 0.01 && by < ay + ah - 0.01;
+const defaultUp = face => face.endsWith("Y") ? "+Z" : "+Y";
+const num = (v, d) => (typeof v === "number" && isFinite(v)) ? v : d;
+const r3 = v => Math.round(v * 1000) / 1000;
+
+/** What the game makes of the bag: problems, and where the parts left out go. */
+function analyse(bag, all) {
+  const t = W(), errors = [], warns = [];
+  const secs = bag.sections;
+  if (!bag.ItemID.trim()) errors.push(t.e.noId);
+  const onlySl = secs.length === 0 && bag.AmmoPanel;
+  if (secs.length === 0 && !onlySl) errors.push(t.e.noSec);
+  if (secs.length > MAX_SECTIONS) errors.push(t.e.manySec);
+  secs.forEach((s, i) => {
+    if (s.W < 1 || s.H < 1 || s.W > MAX_CELLS || s.H > MAX_CELLS || s.W % 1 || s.H % 1) errors.push(t.e.secSize(i + 1));
+    if (s.X < 0 || s.Y < 0 || s.X > 100 || s.Y > 100) errors.push(t.e.secPos(i + 1));
+    for (let j = 0; j < i; j++) { const o = secs[j]; if (overlap(s.X, s.Y, s.W, s.H, o.X, o.Y, o.W, o.H)) errors.push(t.e.secOver(i + 1, j + 1)); }
+  });
+  let cx0 = Infinity, cy0 = Infinity, cx1 = 0, cy1 = 0;
+  secs.forEach(s => { cx0 = Math.min(cx0, s.X); cy0 = Math.min(cy0, s.Y); cx1 = Math.max(cx1, s.X + s.W); cy1 = Math.max(cy1, s.Y + s.H); });
+  if (!secs.length) { cx0 = cy0 = 0; cx1 = onlySl ? SL_W : 1; cy1 = onlySl ? SL_H : 1; }
+  const n = bag.slots.length + bag.autoSlots;
+  if (n > MAX_SLOTS) errors.push(t.e.manySlots);
+  if (onlySl && n > 0) errors.push(t.e.slotSl);
+  const slots = [], auto = [];
+  for (let i = 0; i < Math.min(n, 20); i++) {
+    let p;
+    if (i < bag.slots.length) p = { x: bag.slots[i].X, y: bag.slots[i].Y };
+    else {
+      const k = i - bag.slots.length, side = k % 2, row = Math.floor(k / 2);
+      p = { x: side === 0 ? cx1 + SLOT_SIDE_GAP : cx0 - SLOT_SIDE_GAP - SLOT, y: cy0 + SLOT_TOP + row * (SLOT + SLOT_ROW_GAP) };
+      auto.push(p);
+    }
+    secs.forEach((o, j) => { if (overlap(p.x, p.y, SLOT, SLOT, o.X, o.Y, o.W, o.H)) errors.push(t.e.slotSec(i + 1, j + 1)); });
+    slots.forEach((o, j) => { if (overlap(p.x, p.y, SLOT, SLOT, o.x, o.y, SLOT, SLOT)) errors.push(t.e.slotSlot(i + 1, j + 1)); });
+    slots.push(p);
+  }
+  let minX = cx0, minY = cy0, maxX = cx1, maxY = cy1;
+  slots.forEach(p => { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x + SLOT); maxY = Math.max(maxY, p.y + SLOT); });
+  const pw = maxX - minX, ph = maxY - minY;
+  if (bag.handles.length > MAX_HANDLES) errors.push(t.e.manyHandles);
+  let defHandles = [];
+  if (bag.handles.length === 0) {
+    const half = Math.max(pw / 2 - 0.5, HANDLE_SPREAD);
+    defHandles = [{ x: minX + pw / 2 - half, y: minY + ph + 0.9 }, { x: minX + pw / 2 + half, y: minY + ph + 0.9 }];
+  }
+  bag.handles.forEach((h, i) => { if (h.X - minX < -10 || h.X - minX > pw + 10 || h.Y - minY < -10 || h.Y - minY > ph + 10) warns.push(t.w.handleFar(i + 1)); });
+  if ((bag.StashW > 0) !== (bag.StashH > 0)) warns.push(t.w.stashHalf);
+  const defLock = bag.lock ? null : { x: minX + pw / 2, y: minY + ph + 1.2 };
+  if (bag.lock && (bag.lock.X - minX < -10 || bag.lock.X - minX > pw + 10 || bag.lock.Y - minY < -10 || bag.lock.Y - minY > ph + 10)) warns.push(t.w.lockFar);
+  const up = bag.Up || defaultUp(bag.Face);
+  if (up[1] === bag.Face[1]) errors.push(t.e.upFace(up, bag.Face));
+  if (bag.CellSize < 0.01 || bag.CellSize > 0.2) warns.push(t.w.cell);
+  if (bag.Gap < 0 || bag.Gap > 0.5) warns.push(t.w.gap);
+  // compartments closer than their frames share one line in the middle (StashBoard 1.4.0-a34): no problem
+  if (bag.ItemID.trim() && all.filter(b => b.ItemID.trim() === bag.ItemID.trim()).length > 1 && all.find(b => b.ItemID.trim() === bag.ItemID.trim()) !== bag)
+    errors.push(t.e.dupId(bag.ItemID.trim()));
+  return { errors, warns, slots, auto, defHandles, defLock, onlySl, box: { minX, minY, maxX, maxY, pw, ph }, up };
+}
+
+// ---------- reading and writing the file ----------
+let file = { Format: 1, extra: {}, bags: [newBag()] };
+let cur = 0;
+
+function fromJson(text) {
+  const t = W();
+  const o = JSON.parse(text.replace(/^﻿/, ""));
+  if (!o || !Array.isArray(o.Bags)) throw new Error(t.notBags);
+  const extra = {};
+  Object.keys(o).forEach(k => { if (k !== "Format" && k !== "Bags") extra[k] = o[k]; });
+  const bags = o.Bags.filter(b => b && typeof b === "object").map(b => {
+    const g = newBag();
+    g.ItemID = String(b.ItemID || ""); g.Name = String(b.Name || "");
+    let secs = Array.isArray(b.Sections) ? b.Sections.filter(s => s) : [];
+    if (!secs.length && b.Cols && b.Rows) secs = [{ X: 0, Y: 0, W: b.Cols, H: b.Rows }];
+    g.sections = secs.map(s => ({ X: num(s.X, 0), Y: num(s.Y, 0), W: num(s.W, 1), H: num(s.H, 1) }));
+    const at = Array.isArray(b.PouchSlotAt) ? b.PouchSlotAt.filter(p => p) : [];
+    const n = Math.max(0, num(b.PouchSlots, 0));
+    g.slots = at.slice(0, n).map(p => ({ X: num(p.X, 0), Y: num(p.Y, 0) }));
+    g.autoSlots = Math.max(0, n - g.slots.length);
+    g.handles = (Array.isArray(b.Handles) ? b.Handles.filter(p => p) : []).map(p => ({ X: num(p.X, 0), Y: num(p.Y, 0) }));
+    g.lock = b.Lock && typeof b.Lock.X === "number" && typeof b.Lock.Y === "number" ? { X: b.Lock.X, Y: b.Lock.Y } : null;
+    const face = String(b.Face || "-Z").trim().toUpperCase();
+    g.Face = AXES.includes(face) ? face : "-Z";
+    const up = String(b.Up || "").trim().toUpperCase();
+    g.Up = AXES.includes(up) && up !== defaultUp(g.Face) ? up : "";
+    const v3 = v => ({ x: num(v && v.x, 0), y: num(v && v.y, 0), z: num(v && v.z, 0) });
+    g.Rotation = v3(b.Rotation); g.Offset = v3(b.Offset);
+    g.Gap = num(b.Gap, 0.03); g.CellSize = num(b.CellSize, 0.05);
+    g.Accepts = String(b.Accepts || "All").toLowerCase() === "rounds" ? "Rounds" : "All";
+    g.Pouch = !!b.Pouch; g.AmmoPanel = !!b.AmmoPanel; g.KeepOwnSlots = !!b.KeepOwnSlots;
+    g.StashW = +b.StashW || 0; g.StashH = +b.StashH || 0;
+    Object.keys(b).forEach(k => { if (!KNOWN.includes(k)) g.extra[k] = b[k]; });
+    return g;
+  });
+  return { Format: num(o.Format, 1), extra, bags: bags.length ? bags : [newBag()] };
+}
+
+function toObject() {
+  const p = v => ({ X: r3(v.X), Y: r3(v.Y) });
+  const v3 = v => ({ x: r3(v.x), y: r3(v.y), z: r3(v.z) });
+  const out = { Format: Math.max(1, file.Format) };
+  Object.assign(out, file.extra);
+  out.Bags = file.bags.map(b => {
+    const o = { ItemID: b.ItemID.trim() };
+    if (b.Name.trim()) o.Name = b.Name.trim();
+    if (b.sections.length || !b.AmmoPanel) o.Sections = b.sections.map(s => ({ X: r3(s.X), Y: r3(s.Y), W: s.W, H: s.H }));
+    const n = b.slots.length + b.autoSlots;
+    if (n > 0) o.PouchSlots = n;
+    if (b.slots.length) o.PouchSlotAt = b.slots.map(p);
+    if (b.handles.length) o.Handles = b.handles.map(p);
+    if (b.lock) o.Lock = p(b.lock);
+    o.Face = b.Face;
+    if (b.Up) o.Up = b.Up;
+    if (b.Rotation.x || b.Rotation.y || b.Rotation.z) o.Rotation = v3(b.Rotation);
+    o.Gap = r3(b.Gap);
+    o.Offset = v3(b.Offset);
+    o.CellSize = Math.round(b.CellSize * 10000) / 10000;
+    o.Accepts = b.Accepts;
+    if (b.StashW > 0 && b.StashH > 0) { o.StashW = b.StashW; o.StashH = b.StashH; }
+    if (b.Pouch) o.Pouch = true;
+    if (b.AmmoPanel) o.AmmoPanel = true;
+    if (b.KeepOwnSlots) o.KeepOwnSlots = true;
+    Object.assign(o, b.extra);
+    return o;
+  });
+  return out;
+}
+
+/** JSON with small objects (a compartment, a point) on one line, as the sample's files are written. */
+function pretty(v, ind) {
+  ind = ind || "";
+  const flat = x => x === null || typeof x !== "object";
+  if (flat(v)) return JSON.stringify(v);
+  if (Array.isArray(v)) {
+    if (!v.length) return "[]";
+    return "[\n" + v.map(x => ind + "  " + pretty(x, ind + "  ")).join(",\n") + "\n" + ind + "]";
+  }
+  const ks = Object.keys(v);
+  if (ks.length && ks.length <= 4 && ks.every(k => flat(v[k]) && typeof v[k] !== "string"))
+    return "{ " + ks.map(k => JSON.stringify(k) + ": " + JSON.stringify(v[k])).join(", ") + " }";
+  return "{\n" + ks.map(k => ind + "  " + JSON.stringify(k) + ": " + pretty(v[k], ind + "  ")).join(",\n") + "\n" + ind + "}";
+}
+const fileText = () => pretty(toObject()) + "\n";
+
+// ---------- undo ----------
+let undo = [], redo = [];
+function snapshot() { return JSON.stringify({ file, cur }); }
+function remember() { undo.push(snapshot()); if (undo.length > 200) undo.shift(); redo = []; }
+function restore(s) { const o = JSON.parse(s); file = o.file; cur = Math.min(o.cur, file.bags.length - 1); sel = null; refresh(true); }
+
+// ---------- drawing the grid ----------
+const svg = document.getElementById("grid");
+const NS = "http://www.w3.org/2000/svg";
+let tool = "section", sel = null, drag = null, view = null;
+const bag = () => file.bags[cur];
+
+function el(name, attrs, parent, text) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) if (attrs[k] !== undefined && attrs[k] !== "") e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  (parent || svg).appendChild(e);
+  return e;
+}
+
+function computeView(a) {
+  const b = bag();
+  let x0 = Math.min(0, a.box.minX), y0 = Math.min(0, a.box.minY), x1 = Math.max(a.box.maxX, 8), y1 = Math.max(a.box.maxY, 6);
+  b.handles.forEach(h => { x0 = Math.min(x0, h.X - 1); x1 = Math.max(x1, h.X + 1); y1 = Math.max(y1, h.Y + 1); y0 = Math.min(y0, h.Y - 1); });
+  a.defHandles.forEach(h => { x0 = Math.min(x0, h.x - 1); x1 = Math.max(x1, h.x + 1); y1 = Math.max(y1, h.y + 1); });
+  const l = b.lock ? { x: b.lock.X, y: b.lock.Y } : a.defLock;
+  y1 = Math.max(y1, l.y + 1); y0 = Math.min(y0, l.y - 1);
+  return { x: Math.floor(x0) - 2, y: Math.floor(y0) - 2, w: Math.ceil(x1) - Math.floor(x0) + 4, h: Math.ceil(y1) - Math.floor(y0) + 4 };
+}
+
+function draw() {
+  const b = bag(), a = analyse(b, file.bags);
+  if (!drag || !view) view = computeView(a);
+  svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  svg.innerHTML = "";
+  // grid
+  const g = el("g", { stroke: "#232a33", "stroke-width": 0.02 });
+  for (let x = view.x; x <= view.x + view.w; x++) el("line", { x1: x, y1: view.y, x2: x, y2: view.y + view.h, stroke: x === 0 ? "#3a4552" : undefined }, g);
+  for (let y = view.y; y <= view.y + view.h; y++) el("line", { x1: view.x, y1: y, x2: view.x + view.w, y2: y, stroke: y === 0 ? "#3a4552" : undefined }, g);
+  // the panel's box
+  el("rect", { x: a.box.minX - 0.15, y: a.box.minY - 0.15, width: a.box.pw + 0.3, height: a.box.ph + 0.3, fill: "rgba(51,54,59,.35)", stroke: "#56606c", "stroke-width": 0.03, "stroke-dasharray": "0.15 0.1", rx: 0.1 });
+  if (a.onlySl) el("text", { x: SL_W / 2, y: SL_H / 2 + 0.17, "font-size": 0.42, fill: "#9aa3ae", "text-anchor": "middle" }, null, "AmmoPanel");
+  // compartments
+  b.sections.forEach((s, i) => {
+    const on = sel && sel.kind === "section" && sel.i === i;
+    el("rect", { x: s.X, y: s.Y, width: s.W, height: s.H, fill: "rgba(51,54,59,.75)", stroke: on ? "#5fb0ff" : "#c8ccd4", "stroke-width": on ? 0.09 : 0.05 });
+    const cg = el("g", { stroke: "rgba(200,204,212,.18)", "stroke-width": 0.015 });
+    for (let x = 1; x < s.W; x++) el("line", { x1: s.X + x, y1: s.Y, x2: s.X + x, y2: s.Y + s.H }, cg);
+    for (let y = 1; y < s.H; y++) el("line", { x1: s.X, y1: s.Y + y, x2: s.X + s.W, y2: s.Y + y }, cg);
+    el("text", { x: s.X + 0.15, y: s.Y + 0.5, "font-size": 0.42, fill: "#9aa3ae" }, null, String(i + 1));
+    el("text", { x: s.X + s.W / 2, y: s.Y + s.H / 2 + 0.17, "font-size": 0.45, fill: "#6d7783", "text-anchor": "middle" }, null, `${s.W} × ${s.H}`);
+    if (on) el("rect", { x: s.X + s.W - 0.22, y: s.Y + s.H - 0.22, width: 0.44, height: 0.44, fill: "#5fb0ff" });
+  });
+  // pouch slots
+  a.slots.forEach((p, i) => {
+    const isAuto = i >= b.slots.length, on = sel && sel.kind === "slot" && sel.i === i;
+    el("rect", { x: p.x, y: p.y, width: SLOT, height: SLOT, fill: "rgba(41,56,69,.8)", stroke: on ? "#5fb0ff" : "#4f8fb8", "stroke-width": on ? 0.09 : 0.05, "stroke-dasharray": isAuto ? "0.12 0.08" : "" });
+    el("text", { x: p.x + 0.5, y: p.y + 0.62, "font-size": 0.36, fill: "#8fbfe0", "text-anchor": "middle" }, null, "P" + (i + 1));
+  });
+  // grab points
+  const handles = b.handles.length ? b.handles.map(h => ({ x: h.X, y: h.Y })) : a.defHandles;
+  handles.forEach((h, i) => {
+    const on = sel && sel.kind === "handle" && sel.i === i;
+    el("rect", { x: h.x - 0.5, y: h.y - 0.5, width: 1, height: 1, fill: "rgba(31,33,38,.85)", stroke: on ? "#5fb0ff" : "#ffd21a", "stroke-width": on ? 0.09 : 0.06, "stroke-dasharray": b.handles.length ? "" : "0.12 0.08" });
+    el("text", { x: h.x, y: h.y + 0.16, "font-size": 0.42, fill: "#ffd21a", "text-anchor": "middle" }, null, "✋");
+  });
+  // padlock
+  const l = b.lock ? { x: b.lock.X, y: b.lock.Y } : a.defLock, lon = sel && sel.kind === "lock";
+  el("rect", { x: l.x - 0.28, y: l.y - 0.12, width: 0.56, height: 0.46, rx: 0.06, fill: "none", stroke: lon ? "#5fb0ff" : "#9fd0ff", "stroke-width": 0.06, "stroke-dasharray": b.lock ? "" : "0.1 0.07" });
+  el("path", { d: `M ${l.x - 0.17} ${l.y - 0.12} v -0.12 a 0.17 0.17 0 0 1 0.34 0 v 0.12`, fill: "none", stroke: lon ? "#5fb0ff" : "#9fd0ff", "stroke-width": 0.06 });
+  // a compartment being drawn
+  if (drag && drag.mode === "draw" && drag.rect) {
+    const r = drag.rect;
+    el("rect", { x: r.X, y: r.Y, width: r.W, height: r.H, fill: "rgba(95,176,255,.15)", stroke: "#5fb0ff", "stroke-width": 0.06, "stroke-dasharray": "0.15 0.1" });
+    el("text", { x: r.X + r.W / 2, y: r.Y + r.H / 2 + 0.17, "font-size": 0.5, fill: "#5fb0ff", "text-anchor": "middle" }, null, `${r.W} × ${r.H}`);
+  }
+  document.getElementById("size").textContent = W().panelSize(r3(a.box.pw), r3(a.box.ph), r3(a.box.pw * b.CellSize), r3(a.box.ph * b.CellSize));
+  return a;
+}
+
+// ---------- the mouse on the grid ----------
+function cellAt(ev) {
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  return { x: p.x, y: p.y };
+}
+const step = () => parseFloat(document.getElementById("snap").value);
+const snap = v => Math.round(v / step()) * step();
+
+function hit(p) {
+  const b = bag(), a = analyse(b, file.bags);
+  if (b.lock && Math.abs(p.x - b.lock.X) < 0.4 && Math.abs(p.y - b.lock.Y) < 0.4) return { kind: "lock" };
+  for (let i = b.handles.length - 1; i >= 0; i--) { const h = b.handles[i]; if (Math.abs(p.x - h.X) <= 0.5 && Math.abs(p.y - h.Y) <= 0.5) return { kind: "handle", i }; }
+  for (let i = b.slots.length - 1; i >= 0; i--) { const s = b.slots[i]; if (p.x >= s.X && p.x <= s.X + SLOT && p.y >= s.Y && p.y <= s.Y + SLOT) return { kind: "slot", i }; }
+  for (let i = b.sections.length - 1; i >= 0; i--) {
+    const s = b.sections[i];
+    if (Math.abs(p.x - (s.X + s.W)) < 0.3 && Math.abs(p.y - (s.Y + s.H)) < 0.3) return { kind: "section", i, corner: true };
+    if (p.x >= s.X && p.x <= s.X + s.W && p.y >= s.Y && p.y <= s.Y + s.H) return { kind: "section", i };
+  }
+  return null;
+}
+
+function partPos(h) {
+  const b = bag();
+  if (h.kind === "lock") return b.lock;
+  return { section: b.sections, slot: b.slots, handle: b.handles }[h.kind][h.i];
+}
+
+svg.addEventListener("pointerdown", ev => {
+  if (ev.button !== 0) return;
+  const b = bag(), p = cellAt(ev);
+  svg.setPointerCapture(ev.pointerId);
+  if (tool === "select") {
+    const h = hit(p);
+    sel = h ? { kind: h.kind, i: h.i } : null;
+    if (h) {
+      const o = partPos(h);
+      remember();
+      drag = { mode: h.corner ? "resize" : "move", h, off: { x: p.x - o.X, y: p.y - o.Y }, moved: false };
+    }
+  } else if (tool === "section") {
+    drag = { mode: "draw", start: { x: snap(p.x), y: snap(p.y) }, rect: null };
+  } else if (tool === "slot") {
+    if (b.slots.length + b.autoSlots >= MAX_SLOTS) { toast(W().e.manySlots); return; }
+    remember(); b.slots.push({ X: snap(p.x - 0.5), Y: snap(p.y - 0.5) }); sel = { kind: "slot", i: b.slots.length - 1 };
+  } else if (tool === "handle") {
+    if (b.handles.length >= MAX_HANDLES) { toast(W().e.manyHandles); return; }
+    remember(); b.handles.push({ X: snap(p.x), Y: snap(p.y) }); sel = { kind: "handle", i: b.handles.length - 1 };
+  } else if (tool === "lock") {
+    remember(); b.lock = { X: snap(p.x), Y: snap(p.y) }; sel = { kind: "lock" };
+  } else if (tool === "erase") {
+    const h = hit(p);
+    if (h) { remember(); removePart(h); }
+  }
+  refresh();
+});
+
+svg.addEventListener("pointermove", ev => {
+  const p = cellAt(ev);
+  if (!drag) { svg.style.cursor = tool === "select" ? (hit(p) ? (hit(p).corner ? "nwse-resize" : "move") : "default") : "crosshair"; return; }
+  const b = bag();
+  if (drag.mode === "draw") {
+    const s = drag.start, w = Math.max(1, Math.min(MAX_CELLS, Math.round(Math.abs(p.x - s.x)))), h = Math.max(1, Math.min(MAX_CELLS, Math.round(Math.abs(p.y - s.y))));
+    drag.rect = { X: p.x < s.x ? s.x - w : s.x, Y: p.y < s.y ? s.y - h : s.y, W: w, H: h };
+  } else if (drag.mode === "move") {
+    const o = partPos(drag.h);
+    o.X = snap(p.x - drag.off.x); o.Y = snap(p.y - drag.off.y); drag.moved = true;
+  } else if (drag.mode === "resize") {
+    const s = b.sections[drag.h.i];
+    s.W = Math.max(1, Math.min(MAX_CELLS, Math.round(p.x - s.X))); s.H = Math.max(1, Math.min(MAX_CELLS, Math.round(p.y - s.Y))); drag.moved = true;
+  }
+  refresh();
+});
+
+// A compartment's X and Y may not be below 0. Only the places relative to each other count, so all parts move together.
+function keepPositive() {
+  const b = bag();
+  if (!b.sections.length) return;
+  const dx = Math.max(0, Math.ceil(-Math.min(...b.sections.map(s => s.X)))), dy = Math.max(0, Math.ceil(-Math.min(...b.sections.map(s => s.Y))));
+  if (dx || dy) [...b.sections, ...b.slots, ...b.handles, ...(b.lock ? [b.lock] : [])].forEach(o => { o.X = r3(o.X + dx); o.Y = r3(o.Y + dy); });
+}
+
+function endDrag() {
+  if (!drag) return;
+  const b = bag();
+  if (drag.mode === "draw" && drag.rect) {
+    if (b.sections.length >= MAX_SECTIONS) toast(W().e.manySec);
+    else { remember(); b.sections.push(drag.rect); sel = { kind: "section", i: b.sections.length - 1 }; }
+  } else if ((drag.mode === "move" || drag.mode === "resize") && !drag.moved) undo.pop();
+  keepPositive();
+  drag = null; view = null;
+  refresh();
+}
+svg.addEventListener("pointerup", endDrag);
+svg.addEventListener("pointercancel", endDrag);
+
+function removePart(h) {
+  const b = bag();
+  if (h.kind === "lock") b.lock = null;
+  else ({ section: b.sections, slot: b.slots, handle: b.handles })[h.kind].splice(h.i, 1);
+  sel = null;
+}
+
+document.addEventListener("keydown", ev => {
+  if (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "SELECT") return;
+  if ((ev.key === "Delete" || ev.key === "Backspace") && sel) { remember(); removePart(sel); refresh(); ev.preventDefault(); }
+  else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") { doUndo(); ev.preventDefault(); }
+  else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "y") { doRedo(); ev.preventDefault(); }
+});
+function doUndo() { if (undo.length) { redo.push(snapshot()); restore(undo.pop()); } }
+function doRedo() { if (redo.length) { undo.push(snapshot()); restore(redo.pop()); } }
+
+// ---------- the orientation picture ----------
+const osvg = document.getElementById("orient");
+let yaw = 35, pitch = 25;
+function rotX(v, a) { const c = Math.cos(a), s = Math.sin(a); return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c]; }
+function rotY(v, a) { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c]; }
+function rotZ(v, a) { const c = Math.cos(a), s = Math.sin(a); return [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]]; }
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const add = (a, b, k) => [a[0] + b[0] * (k === undefined ? 1 : k), a[1] + b[1] * (k === undefined ? 1 : k), a[2] + b[2] * (k === undefined ? 1 : k)];
+const axisVec = a => { const v = a[1] === "X" ? [1, 0, 0] : a[1] === "Y" ? [0, 1, 0] : [0, 0, 1]; return a[0] === "-" ? v.map(x => -x) : v; };
+
+function drawOrient(a) {
+  const b = bag(), wpx = osvg.clientWidth || 300, hpx = osvg.clientHeight || 210;
+  osvg.setAttribute("viewBox", `0 0 ${wpx} ${hpx}`);
+  osvg.innerHTML = "";
+  const th = yaw * Math.PI / 180, ph = pitch * Math.PI / 180;
+  const d = [-Math.sin(th) * Math.cos(ph), -Math.sin(ph), Math.cos(th) * Math.cos(ph)]; // looking along d (Unity: X right, Y up, Z away)
+  const r = [Math.cos(th), 0, Math.sin(th)];
+  const u = cross(d, r);
+  const k = Math.min(wpx, hpx) * 0.33, cx = wpx / 2, cy = hpx / 2 + 6;
+  const P = v => [cx + (v[0] * r[0] + v[1] * r[1] + v[2] * r[2]) * k, cy - (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) * k];
+  const depth = v => v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+  const items = [];
+  // the bag: a box of the bag's own axes
+  AXES.forEach(ax => {
+    const n = axisVec(ax), i = n.findIndex(x => x !== 0), j = (i + 1) % 3, m = (i + 2) % 3;
+    const e1 = [0, 0, 0], e2 = [0, 0, 0]; e1[j] = 0.5; e2[m] = 0.5;
+    const c = n.map(x => x * 0.5);
+    const pts = [add(add(c, e1), e2), add(add(c, e1), e2, -1), add(add(c, e1, -1), e2, -1), add(add(c, e1, -1), e2)];
+    const front = depth(n) < 0, isFace = ax === b.Face;
+    items.push({ z: depth(c), f: () => {
+      el("polygon", { points: pts.map(P).map(q => q.join(",")).join(" "), fill: isFace ? "rgba(95,176,255,.22)" : front ? "rgba(120,130,145,.16)" : "rgba(120,130,145,.05)", stroke: "#56606c", "stroke-width": 1 }, osvg);
+      const q = P(c);
+      if (front) el("text", { x: q[0], y: q[1] + 4, "font-size": 11, fill: isFace ? "#5fb0ff" : "#7d8794", "text-anchor": "middle" }, osvg, ax);
+    } });
+  });
+  // the panel: in front of the Face side, turned as StashBoard turns it (LookRotation(-n, up) * Euler(Rotation))
+  const n = axisVec(b.Face), upv = axisVec(a.up);
+  if (upv.some((x, i) => x !== 0 && n[i] !== 0) === false) {
+    const f = n.map(x => -x), right = cross(upv, f), up2 = cross(f, right);
+    const R = b.Rotation, rad = Math.PI / 180;
+    const loc = v => rotY(rotX(rotZ(v, R.z * rad), R.x * rad), R.y * rad);
+    const world = v => { const l = loc(v); return add(add(right.map(x => x * l[0]), up2, l[1]), f, l[2]); };
+    const asp = a.box.pw / Math.max(0.01, a.box.ph), pw = asp >= 1 ? 0.8 : 0.8 * asp, phh = asp >= 1 ? 0.8 / asp : 0.8;
+    const c = n.map(x => x * 0.68);
+    const corner = (sx, sy) => add(c, world([sx * pw / 2, sy * phh / 2, 0]));
+    const quad = [corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1)];
+    items.push({ z: depth(c) - 0.01, f: () => {
+      el("polygon", { points: quad.map(P).map(q => q.join(",")).join(" "), fill: "rgba(51,54,59,.9)", stroke: "#c8ccd4", "stroke-width": 1.5 }, osvg);
+      const top = P(add(c, world([0, phh / 2 * 0.95, 0]))), mid = P(c);
+      el("line", { x1: mid[0], y1: mid[1], x2: top[0], y2: top[1], stroke: "#ffd21a", "stroke-width": 2 }, osvg);
+      el("text", { x: top[0], y: top[1] + 4, "font-size": 12, fill: "#ffd21a", "text-anchor": "middle" }, osvg, "▲");
+      const tl = P(corner(-0.8, 0.8));
+      el("circle", { cx: tl[0], cy: tl[1], r: 3, fill: "#5fb0ff" }, osvg);
+    } });
+  }
+  items.sort((p, q) => q.z - p.z).forEach(it => it.f());
+  // the axes
+  [["X", [1, 0, 0], "#ff5a5a"], ["Y", [0, 1, 0], "#5ad35a"], ["Z", [0, 0, 1], "#5a8aff"]].forEach(([nm, v, col]) => {
+    const o = P([0, 0, 0]), e = P(v.map(x => x * 0.95));
+    el("line", { x1: o[0], y1: o[1], x2: e[0], y2: e[1], stroke: col, "stroke-width": 1.5, opacity: .8 }, osvg);
+    el("text", { x: e[0] + 3, y: e[1] - 3, "font-size": 11, fill: col }, osvg, "+" + nm);
+  });
+}
+osvg.addEventListener("pointerdown", ev => {
+  osvg.setPointerCapture(ev.pointerId);
+  const s = { x: ev.clientX, y: ev.clientY, yaw, pitch };
+  const mv = e => { yaw = s.yaw - (e.clientX - s.x) * 0.6; pitch = Math.max(-85, Math.min(85, s.pitch + (e.clientY - s.y) * 0.6)); drawOrient(analyse(bag(), file.bags)); };
+  const up = () => { osvg.removeEventListener("pointermove", mv); osvg.removeEventListener("pointerup", up); };
+  osvg.addEventListener("pointermove", mv); osvg.addEventListener("pointerup", up);
+});
+
+// ---------- the side panels ----------
+const $ = id => document.getElementById(id);
+function fillAxes(sel, extraFirst) {
+  sel.innerHTML = "";
+  if (extraFirst) { const o = document.createElement("option"); o.value = ""; o.textContent = extraFirst; sel.appendChild(o); }
+  AXES.forEach(a => { const o = document.createElement("option"); o.value = a; o.textContent = a; sel.appendChild(o); });
+}
+
+function refreshFields() {
+  const b = bag();
+  $("fItemID").value = b.ItemID; $("fName").value = b.Name; $("fAccepts").value = b.Accepts;
+  $("fPouch").checked = b.Pouch; $("fSpeed").checked = b.AmmoPanel; $("fKeep").checked = b.KeepOwnSlots; $("fSW").value = b.StashW || ""; $("fSH").value = b.StashH || ""; $("fAuto").value = b.autoSlots;
+  fillAxes($("fFace")); $("fFace").value = b.Face;
+  fillAxes($("fUp"), (lang === "ja" ? "自動 (" : "auto (") + defaultUp(b.Face) + ")"); $("fUp").value = b.Up;
+  $("fRx").value = b.Rotation.x; $("fRy").value = b.Rotation.y; $("fRz").value = b.Rotation.z;
+  $("fCell").value = b.CellSize; $("fGap").value = b.Gap;
+  $("fOx").value = b.Offset.x; $("fOy").value = b.Offset.y; $("fOz").value = b.Offset.z;
+}
+
+function bindField(id, set, isNum) {
+  const e = $(id);
+  e.addEventListener("focus", () => remember());
+  e.addEventListener(e.type === "checkbox" || e.tagName === "SELECT" ? "change" : "input", () => {
+    if (e.type === "checkbox" || e.tagName === "SELECT") remember();
+    const v = e.type === "checkbox" ? e.checked : isNum ? parseFloat(e.value) : e.value;
+    if (isNum && !isFinite(v)) return;
+    set(bag(), v); view = null; refresh(e.tagName === "SELECT", id);
+  });
+}
+bindField("fItemID", (b, v) => b.ItemID = v);
+bindField("fName", (b, v) => b.Name = v);
+bindField("fAccepts", (b, v) => b.Accepts = v);
+bindField("fPouch", (b, v) => b.Pouch = v);
+bindField("fSpeed", (b, v) => b.AmmoPanel = v);
+bindField("fKeep", (b, v) => b.KeepOwnSlots = v);
+const cells = v => Math.max(0, Math.min(20, Math.round(+v) || 0));
+bindField("fSW", (b, v) => b.StashW = cells(v));
+bindField("fSH", (b, v) => b.StashH = cells(v));
+bindField("fAuto", (b, v) => b.autoSlots = Math.max(0, Math.min(MAX_SLOTS, Math.round(v))), true);
+bindField("fFace", (b, v) => { b.Face = v; if (b.Up === defaultUp(v)) b.Up = ""; });
+bindField("fUp", (b, v) => b.Up = v === defaultUp(b.Face) ? "" : v);
+bindField("fRx", (b, v) => b.Rotation.x = v, true); bindField("fRy", (b, v) => b.Rotation.y = v, true); bindField("fRz", (b, v) => b.Rotation.z = v, true);
+bindField("fCell", (b, v) => b.CellSize = v, true); bindField("fGap", (b, v) => b.Gap = v, true);
+bindField("fOx", (b, v) => b.Offset.x = v, true); bindField("fOy", (b, v) => b.Offset.y = v, true); bindField("fOz", (b, v) => b.Offset.z = v, true);
+
+function refreshSel() {
+  const box = $("selBox"), t = W();
+  box.innerHTML = "";
+  if (!sel) { box.textContent = t.none; return; }
+  const b = bag(), o = partPos(sel);
+  if (!o) { sel = null; box.textContent = t.none; return; }
+  const title = document.createElement("div");
+  title.style.color = "var(--text)";
+  title.textContent = t.kinds[sel.kind] + (sel.kind === "lock" ? "" : " " + (sel.i + 1));
+  box.appendChild(title);
+  const row = document.createElement("div"); row.className = "row"; box.appendChild(row);
+  const keys = sel.kind === "section" ? ["X", "Y", "W", "H"] : ["X", "Y"];
+  keys.forEach(k => {
+    row.appendChild(document.createTextNode(k));
+    const i = document.createElement("input"); i.type = "number"; i.step = (k === "W" || k === "H") ? 1 : step(); i.value = r3(o[k]); i.style.width = "60px";
+    i.addEventListener("focus", () => remember());
+    i.addEventListener("input", () => { const v = parseFloat(i.value); if (!isFinite(v)) return; o[k] = (k === "W" || k === "H") ? Math.max(1, Math.round(v)) : v; view = null; refresh(false, "sel"); });
+    row.appendChild(i);
+  });
+  const row2 = document.createElement("div"); row2.className = "row"; box.appendChild(row2);
+  if (sel.kind === "section") {
+    const lab = document.createElement("span"); lab.textContent = t.order; row2.appendChild(lab);
+    [[t.earlier, -1], [t.later, 1]].forEach(([txt, dlt]) => {
+      const bt = document.createElement("button"); bt.textContent = txt;
+      const j = sel.i + dlt; bt.disabled = j < 0 || j >= b.sections.length;
+      bt.onclick = () => { remember(); const s = b.sections.splice(sel.i, 1)[0]; b.sections.splice(j, 0, s); sel.i = j; refresh(); };
+      row2.appendChild(bt);
+    });
+  }
+  const del = document.createElement("button"); del.textContent = t.remove;
+  del.onclick = () => { remember(); removePart(sel); refresh(); };
+  row2.appendChild(del);
+}
+
+function refreshList() {
+  const list = $("bagList"); list.innerHTML = "";
+  file.bags.forEach((b, i) => {
+    const bt = document.createElement("button");
+    const a = analyse(b, file.bags);
+    bt.textContent = (a.errors.length ? "⚠ " : "") + (b.ItemID.trim() || W().noId);
+    bt.className = i === cur ? "on" : "";
+    bt.onclick = () => { cur = i; sel = null; view = null; refresh(true); };
+    list.appendChild(bt);
+  });
+  $("bDelBag").disabled = file.bags.length <= 1;
+}
+
+function refreshMsgs(a) {
+  const m = $("msgs"); m.innerHTML = "";
+  a.errors.forEach(e => { const d = document.createElement("div"); d.className = "e"; d.textContent = e; m.appendChild(d); });
+  a.warns.forEach(e => { const d = document.createElement("div"); d.className = "w"; d.textContent = e; m.appendChild(d); });
+  if (!a.errors.length) { const d = document.createElement("div"); d.className = "o"; d.textContent = W().okMsg; m.appendChild(d); }
+}
+
+function refresh(fields, from) {
+  const a = draw();
+  if (fields) refreshFields();
+  if (from !== "sel") refreshSel();
+  refreshList();
+  refreshMsgs(a);
+  drawOrient(a);
+  $("out").value = fileText();
+  $("bUndo").disabled = !undo.length; $("bRedo").disabled = !redo.length;
+  try { localStorage.setItem("stashbag-editor-v1", JSON.stringify({ file, cur, name: $("fileName").value })); } catch (e) { }
+}
+
+// ---------- tools and buttons ----------
+document.querySelectorAll("[data-tool]").forEach(b => b.addEventListener("click", () => setTool(b.dataset.tool)));
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
+  $("hint").textContent = W().hint[t];
+}
+$("bUndo").onclick = doUndo; $("bRedo").onclick = doRedo;
+$("snap").onchange = () => refreshSel();
+$("bAddBag").onclick = () => { remember(); file.bags.push(newBag()); cur = file.bags.length - 1; sel = null; view = null; refresh(true); };
+$("bDupBag").onclick = () => { remember(); const c = JSON.parse(JSON.stringify(bag())); c.ItemID += "_copy"; file.bags.splice(cur + 1, 0, c); cur++; sel = null; refresh(true); };
+$("bDelBag").onclick = () => { if (file.bags.length <= 1 || !confirm(W().delConfirm)) return; remember(); file.bags.splice(cur, 1); cur = Math.max(0, cur - 1); sel = null; view = null; refresh(true); };
+$("bNew").onclick = () => { if (!confirm(W().newConfirm)) return; remember(); file = { Format: 1, extra: {}, bags: [newBag()] }; cur = 0; sel = null; view = null; $("fileName").value = "MyBags.stashbag.json"; refresh(true); };
+$("bOpen").onclick = () => $("fileIn").click();
+$("fileIn").onchange = () => { const f = $("fileIn").files[0]; if (f) readFile(f); $("fileIn").value = ""; };
+document.addEventListener("dragover", ev => ev.preventDefault());
+document.addEventListener("drop", ev => { ev.preventDefault(); const f = ev.dataTransfer.files[0]; if (f) readFile(f); });
+function readFile(f) { const r = new FileReader(); r.onload = () => load(String(r.result), f.name); r.readAsText(f); }
+function load(text, name) {
+  try {
+    const nf = fromJson(text);
+    remember(); file = nf; cur = 0; sel = null; view = null;
+    if (name) $("fileName").value = name;
+    refresh(true);
+    toast(W().loaded(file.bags.length) + (file.Format > 1 ? "  " + W().newerFormat(file.Format) : ""));
+    return true;
+  } catch (e) { alert(W().readErr + e.message); return false; }
+}
+$("bPaste").onclick = () => { $("pasteIn").value = ""; $("dialog").style.display = "flex"; $("pasteIn").focus(); };
+$("bPasteCancel").onclick = () => $("dialog").style.display = "none";
+$("bPasteOk").onclick = () => { if (load($("pasteIn").value)) $("dialog").style.display = "none"; };
+$("bSave").onclick = () => {
+  let name = $("fileName").value.trim() || "MyBags";
+  if (!/\.stashbag\.json$/i.test(name)) name = name.replace(/\.json$/i, "") + ".stashbag.json";
+  $("fileName").value = name;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([fileText()], { type: "application/json" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(W().saved + ": " + name);
+};
+$("bCopy").onclick = () => {
+  const done = () => toast(W().copied);
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(fileText()).then(done, fallback); else fallback();
+  function fallback() { const o = $("out"); o.removeAttribute("readonly"); o.select(); document.execCommand("copy"); o.setAttribute("readonly", ""); done(); }
+};
+$("fileName").addEventListener("input", () => refresh());
+$("lang").onchange = () => { lang = $("lang").value; applyWords(); refresh(true); };
+let toastTimer = 0;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = "none", 2800); }
+function applyWords() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach(e => { e.textContent = W()[e.dataset.t]; });
+  $("help").innerHTML = W().help;
+  $("hint").textContent = W().hint[tool];
+}
+window.addEventListener("resize", () => drawOrient(analyse(bag(), file.bags)));
+
+// ---------- start ----------
+try {
+  const s = JSON.parse(localStorage.getItem("stashbag-editor-v1") || "null");
+  if (s && s.file && Array.isArray(s.file.bags) && s.file.bags.length) {
+    file = s.file; cur = Math.min(s.cur || 0, file.bags.length - 1);
+    file.bags.forEach(b => { const d = newBag(); for (const k in d) if (b[k] === undefined) b[k] = d[k]; });
+    if (s.name) $("fileName").value = s.name;
+    setTimeout(() => toast(W().restored), 300);
+  }
+} catch (e) { }
+$("lang").value = lang;
+applyWords();
+setTool("section");
+refresh(true);
+</script>
+</body>
+</html>
